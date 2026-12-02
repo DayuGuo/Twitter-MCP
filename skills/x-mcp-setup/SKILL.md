@@ -31,6 +31,8 @@ Create and install the plugin. On the Worker consent screen choose **Continue wi
 
 ## Verify and resume
 
-In a fresh ChatGPT chat, select the plugin with `@` and request the connected account's handle via `x_get_me`. Have the owner check the returned handle against their account privately. Then try one small read of the desired feature, such as three bookmarks. An empty bookmark list can be a successful result. Keep private bookmark text and tokens out of diagnostic reports. X bills API requests under the owner's developer account. Distinguish a credit error from rate limiting and stop bulk retries.
+If a deployed update adds a tool to an existing connection, open **Plugins → X Reader → Manage app → Refresh tools** in ChatGPT and check the tool list. The home timeline uses the existing X read permissions. [OpenAI refresh guide](https://developers.openai.com/plugins/deploy/connect-chatgpt#refresh-metadata)
+
+In a fresh ChatGPT chat, select the plugin with `@` and request the connected account's handle via `x_get_me`. Have the owner check the returned handle against their account privately. Then try one small read of the desired feature, such as three bookmarks or one post from the Following feed via `x_get_home_timeline`. An empty page can be a successful result. For a larger timeline read, follow the returned cursor up to the owner's requested limit. Keep private feed content and tokens out of diagnostic reports. X bills eligible records under the owner's developer account. Distinguish a credit error from rate limiting and stop bulk retries.
 
 Report the observed outcome of local setup, Worker reachability, ChatGPT installation and consent, and a tool call in ChatGPT. If the owner has not completed a manual step, name the exact remaining screen and action. For a failed connection, preserve the existing deployment and narrow the problem to the public URL, ChatGPT registration, X sign-in, or the X API response before retrying.
