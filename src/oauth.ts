@@ -54,7 +54,7 @@ export const authHandler = {
         consent.headers.set('Cache-Control', 'no-store');
         consent.headers.set(
           'Content-Security-Policy',
-          "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "default-src 'none'; form-action 'self' https://x.com https://chatgpt.com; base-uri 'none'; frame-ancestors 'none'",
         );
         consent.headers.set('Referrer-Policy', 'no-referrer');
         const html = `<!doctype html>
@@ -128,7 +128,19 @@ export const authHandler = {
       }
       return message('Method not allowed.', 405);
     } catch (err) {
-      if (err instanceof AuthorizationError && err.redirectTo) return redirect(new Headers(), err.redirectTo);
+      if (err instanceof AuthorizationError) {
+        if (err.redirectTo) return redirect(new Headers(), err.redirectTo);
+        // These descriptions are fixed strings from the provider. Other errors may contain request data.
+        const details: Record<string, string> = {
+          'This authorization was not started in this browser; start again':
+            'The browser session cookie was missing. Reconnect from ChatGPT and finish in the same browser.',
+          'This authorization belongs to a different browser session; start again':
+            'The browser session changed. Start a fresh connection from ChatGPT.',
+          'This authorization expired or was already used; start again':
+            'This sign-in link expired or was already submitted. Open the plugin in ChatGPT and click Connect again.',
+        };
+        return message(details[err.description] ?? 'The OAuth request could not be validated. Reconnect from ChatGPT.', 400);
+      }
       if (err instanceof XTokenError)
         return message(
           'X token exchange failed. Check the X OAuth 2.0 Web App credentials and callback URI, then reconnect from ChatGPT.',

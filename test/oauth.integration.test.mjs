@@ -135,6 +135,10 @@ test('ChatGPT registration, consent, X login, private bookmarks and token renewa
   });
   const consent = await dispatch(authorization);
   assert.equal(consent.status, 200);
+  const formAction = consent.headers.get('Content-Security-Policy').split(';').map((s) => s.trim())
+    .find((directive) => directive.startsWith('form-action '));
+  // Chromium checks the redirect destination of a form submission, including a user cancellation.
+  assert.deepEqual(new Set(formAction.split(/\s+/).slice(1)), new Set(["'self'", 'https://x.com', 'https://chatgpt.com']));
   const consentHtml = await consent.text();
   assert.match(consentHtml, /Allow ChatGPT/);
   const handle = /name="handle" value="([^"]+)"/.exec(consentHtml)[1];
@@ -147,13 +151,17 @@ test('ChatGPT registration, consent, X login, private bookmarks and token renewa
   assert.equal(xLogin.origin, 'https://x.com');
   const returnUrl = new URL(xLogin.searchParams.get('redirect_uri'));
   returnUrl.search = new URLSearchParams({ state: xLogin.searchParams.get('state'), code: 'x-fixture-code' });
-  assert.equal((await dispatch(returnUrl)).status, 400);
+  const missingCookie = await dispatch(returnUrl);
+  assert.equal(missingCookie.status, 400);
+  assert.match(await missingCookie.text(), /browser session cookie was missing/);
   const returned = await dispatch(returnUrl, { headers: { Cookie: cookies(approval) } });
   assert.equal(returned.status, 302);
   const downstream = new URL(returned.headers.get('Location'));
   assert.equal(downstream.origin + downstream.pathname, callback);
   assert.equal(downstream.searchParams.get('state'), 'chatgpt-state');
-  assert.equal((await dispatch(returnUrl, { headers: { Cookie: cookies(approval) } })).status, 400);
+  const usedLink = await dispatch(returnUrl, { headers: { Cookie: cookies(approval) } });
+  assert.equal(usedLink.status, 400);
+  assert.match(await usedLink.text(), /expired or was already submitted/);
 
   const grantResponse = await token({
     grant_type: 'authorization_code',
