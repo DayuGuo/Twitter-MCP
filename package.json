@@ -1,0 +1,29 @@
+{
+  "name": "twitter-x-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Connect ChatGPT web to your X account through a personal Cloudflare Worker.",
+  "type": "module",
+  "overrides": { "miniflare": { "ws": "8.23.1" } },
+  "engines": { "node": ">=22.14.0" },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "test": "node --import tsx --test test/*.test.ts test/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "wrangler deploy --dry-run --config wrangler.jsonc --outdir .wrangler/build"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.4.0",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@types/node": "^22",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261129.0-beta",
+    "tsx": "^4",
+    "typescript": "~5.9.0",
+    "wrangler": "^4.73.0"
+  }
+}
