@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-Read your X bookmarks, search recent posts, look up a user, or review the accounts you follow from ChatGPT web. You deploy a personal Cloudflare Worker and authorize your X account. ChatGPT connects to your Worker using OAuth. The Worker holds the X app credentials and calls the X API v2 read endpoints directly.
+Read your X home timeline and bookmarks, search recent posts, look up a user, or review the accounts you follow from ChatGPT web. You deploy a personal Cloudflare Worker and authorize your X account. ChatGPT connects to your Worker using OAuth. The Worker holds the X app credentials and calls the X API v2 read endpoints directly.
 
 ## Install with the setup skill
 
@@ -68,6 +68,9 @@ Run `npm run setup -- verify` after saving dashboard secrets as well. The public
 | Recent search | `x_search_recent_posts` | Find recent posts containing “radio astronomy” and link the originals. |
 | My bookmarks | `x_get_bookmarks` | Summarize three of my latest bookmarks with links. |
 | My following | `x_get_following` | List the first page of accounts I follow. |
+| My home timeline | `x_get_home_timeline` | Show the five latest posts from my Following feed with links. |
+
+The home timeline shows posts from accounts you follow, newest first. X’s “For You” recommendations are outside this endpoint’s scope. Each call reads one page. Ask for the next page to continue. X limits this feed to the latest 3,200 posts or seven days, whichever comes first. Set a post limit when requesting multiple pages because X charges for the records returned. [X timeline limits and pagination](https://docs.x.com/x-api/posts/timelines/integrate) · [X API pricing](https://docs.x.com/x-api/getting-started/pricing)
 
 X charges for eligible records returned, including reads of account data. The tools support paging where the X endpoint does. For a large search or following list, ask for a small page before fetching more. Your connected ChatGPT conversation receives the requested records and Cloudflare hosts the service that retrieves them. This project exposes read-only tools. To disconnect, remove the connection in ChatGPT. To revoke the underlying X authorization, open **Security and account access → Apps and sessions → Connected apps** in X and revoke the app.
 
@@ -80,3 +83,4 @@ X charges for eligible records returned, including reads of account data. The to
 | X denies access to this account | Choose the X account registered as the owner during setup. |
 | X reports exhausted credits or a rate limit | Inspect X Developer Console billing for exhausted credits. For a rate limit, wait for the indicated reset before trying again. |
 | A local check passes but ChatGPT cannot read | Complete plugin installation and account consent in ChatGPT. Then call the connected-account tool from a new conversation. |
+| Connected, but the home timeline tool is missing | After deploying the updated Worker, open **Plugins → X Reader → Manage app → Refresh tools** in ChatGPT. Start a new chat, select **@X Reader** and ask for five posts from your Following feed. The existing X authorization already includes the required read permissions. [OpenAI refresh guide](https://developers.openai.com/plugins/deploy/connect-chatgpt#refresh-metadata) |

@@ -5,7 +5,8 @@ import { z } from "zod";
 const userId = z.string().regex(/^[0-9]{1,19}$/);
 const handle = z.string().regex(/^@?[a-zA-Z0-9_]{1,15}$/);
 const cursor = z.string().min(1).max(2048).optional().describe("The next_token from a previous page of this same query.");
-const pageSize = (min: number, defaultSize: number) => z.number().int().min(min).max(50).default(defaultSize);
+const pageSize = (min: number, defaultSize: number, max = 50) => z.number().int().min(min).max(max).default(defaultSize);
+const timelineFilters = { exclude_reposts: z.boolean().default(false), exclude_replies: z.boolean().default(false) };
 const profileFields = { "user.fields": "created_at,description,name,protected,public_metrics,username,verified" };
 const postFields = {
   "post.fields": "created_at,lang,text",
@@ -23,6 +24,15 @@ function record(value: unknown): value is Data {
 function pageParams(input: Page, cursorKey = "pagination_token"): Record<string, string> {
   const query: Record<string, string> = { max_results: String(input.max_results) };
   if (input.pagination_token) query[cursorKey] = input.pagination_token;
+  return query;
+}
+
+function timelineParams(input: Page & { exclude_reposts: boolean; exclude_replies: boolean }): Record<string, string> {
+  const query = { ...postFields, ...pageParams(input) } as Record<string, string>;
+  const excluded = [];
+  if (input.exclude_reposts) excluded.push("retweets");
+  if (input.exclude_replies) excluded.push("replies");
+  if (excluded.length) query.exclude = excluded.join(",");
   return query;
 }
 
@@ -142,17 +152,17 @@ function createServer(token: string, knownUserId?: string) {
   server.registerTool("x_get_user_posts", {
     description: "Read one page of an X user's posts by numeric ID. Set exclude_reposts to see posts authored by the user; replies are included unless exclude_replies is also set.",
     inputSchema: z.object({
-      user_id: userId, exclude_reposts: z.boolean().default(false), exclude_replies: z.boolean().default(false),
+      user_id: userId, ...timelineFilters,
       max_results: pageSize(5, 5), pagination_token: cursor,
     }).strict(), annotations,
-  }, async ({ user_id, exclude_reposts, exclude_replies, ...page }) => {
-    const query = { ...postFields, ...pageParams(page) } as Record<string, string>;
-    const excluded = [];
-    if (exclude_reposts) excluded.push("retweets");
-    if (exclude_replies) excluded.push("replies");
-    if (excluded.length) query.exclude = excluded.join(",");
-    return toolResult(await readX(token, "/2/users/" + user_id + "/tweets", query), true);
-  });
+  }, async ({ user_id, ...input }) => toolResult(await readX(token, "/2/users/" + user_id + "/tweets", timelineParams(input)), true));
+
+  server.registerTool("x_get_home_timeline", {
+    description: "Read the connected account's Following home timeline, newest first. Returns one page with authors and post URLs. Pass meta.next_token as pagination_token to continue with the same filters. X provides up to 3,200 posts within the last seven days.",
+    inputSchema: z.object({ ...timelineFilters, max_results: pageSize(1, 10, 100), pagination_token: cursor }).strict(), annotations,
+  }, async (input) => toolResult(await readX(token, "/2/users/" + await ownerId() + "/timelines/reverse_chronological", {
+    ...timelineParams(input), "post.fields": postFields["post.fields"] + ",note_post",
+  }), true));
 
   return server;
 }

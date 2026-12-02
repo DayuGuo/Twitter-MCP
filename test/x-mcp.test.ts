@@ -20,7 +20,7 @@ async function call(name: string, args: Record<string, unknown>, owner?: string)
   return await response.json();
 }
 
-type Stub = { path: string; json: unknown; query?: Record<string, string>; status?: number };
+type Stub = { path: string; json: unknown; query?: Record<string, string | null>; status?: number };
 
 function mockX(t: TestContext, stubs: Stub[]) {
   let index = 0;
@@ -39,7 +39,7 @@ function mockX(t: TestContext, stubs: Stub[]) {
   t.after(() => assert.equal(index, stubs.length));
 }
 
-test("negotiates Streamable HTTP, advertises six read-only tools, and accepts initialized notifications", async (t) => {
+test("negotiates Streamable HTTP, advertises seven read-only tools, and accepts initialized notifications", async (t) => {
   mockX(t, []);
   const init = await handleXMcp(rpc("initialize", {
     protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test-client", version: "1" },
@@ -51,7 +51,7 @@ test("negotiates Streamable HTTP, advertises six read-only tools, and accepts in
   const list = await handleXMcp(rpc("tools/list"), auth);
   const tools = (await list.json()).result.tools as {name: string; annotations: {readOnlyHint: boolean}}[];
   assert.deepEqual(tools.map((tool) => tool.name).sort(), [
-    "x_get_bookmarks", "x_get_following", "x_get_me", "x_get_user", "x_get_user_posts", "x_search_recent_posts",
+    "x_get_bookmarks", "x_get_following", "x_get_home_timeline", "x_get_me", "x_get_user", "x_get_user_posts", "x_search_recent_posts",
   ]);
   assert.ok(tools.every((tool) => tool.annotations.readOnlyHint));
   const notification = new Request(endpoint, {
@@ -98,10 +98,37 @@ test("profiles can expand the latest post; following and timelines return one pa
   assert.equal((await call("x_get_user_posts", {user_id: "2", exclude_reposts: true, exclude_replies: true})).result.structuredContent.data[0].id, "20");
 });
 
+test("home timeline returns one chronological page per call for the authenticated account", async (t) => {
+  const path = "/2/users/42/timelines/reverse_chronological";
+  const token = "a+b/c=";
+  const post = { id: "20", author_id: "3", text: "A long post", note_post: { text: "A long post in full" } };
+  const users = [{ id: "3", username: "writer" }];
+  mockX(t, [
+    {
+      path, query: { max_results: "10", exclude: null, pagination_token: null, "post.fields": "created_at,lang,text,note_post", expansions: "author_id", "user.fields": "name,username" },
+      json: { data: [post, { id: "19" }], includes: { users }, meta: { next_token: token } },
+    },
+    { path, query: { max_results: "100", pagination_token: token, exclude: null }, json: { meta: { result_count: 0 } } },
+    { path: "/2/users/me", json: { data: { id: "73" } } },
+    { path: "/2/users/73/timelines/reverse_chronological", query: { max_results: "1", exclude: "retweets,replies" }, json: { data: [{ id: "12" }] } },
+  ]);
+  const first = (await call("x_get_home_timeline", {}, "42")).result.structuredContent;
+  assert.deepEqual(first.data, [{ ...post, url: "https://x.com/i/web/status/20" }, { id: "19", url: "https://x.com/i/web/status/19" }]);
+  assert.deepEqual(first.includes.users, users);
+  assert.equal(first.meta.next_token, token);
+  const last = await call("x_get_home_timeline", { max_results: 100, pagination_token: first.meta.next_token }, "42");
+  assert.deepEqual(last.result.structuredContent, { data: [], meta: { result_count: 0 } });
+  const filtered = await call("x_get_home_timeline", { max_results: 1, exclude_replies: true, exclude_reposts: true });
+  assert.equal(filtered.result.structuredContent.data[0].id, "12");
+});
+
 test("invalid IDs, pagination and tools cannot call arbitrary endpoints or request other accounts' bookmarks", async (t) => {
   mockX(t, []);
   for (const [name, args] of [
     ["x_get_bookmarks", {user_id: "999"}],
+    ["x_get_home_timeline", {user_id: "999"}],
+    ["x_get_home_timeline", {max_results: 0}],
+    ["x_get_home_timeline", {max_results: 101}],
     ["x_get_user", {username: "../../bad"}],
     ["x_get_user_posts", {user_id: "https://outside.example"}],
     ["x_get_bookmarks", {max_results: 100_000}],

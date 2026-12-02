@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-在 ChatGPT 里读自己的 X 书签、搜索近期帖子、查看用户动态或整理关注列表。每位用户部署自己的 Cloudflare Worker，并授权自己的 X 账号。ChatGPT 通过 OAuth 连接 Worker，Worker 保存 X 应用凭据，并直接调用 X API v2 的只读接口。
+在 ChatGPT 里读自己的 X 首页时间线和书签、搜索近期帖子、查看用户动态或整理关注列表。每位用户部署自己的 Cloudflare Worker，并授权自己的 X 账号。ChatGPT 通过 OAuth 连接 Worker，Worker 保存 X 应用凭据，并直接调用 X API v2 的只读接口。
 
 ## 让安装 skill 引导配置
 
@@ -68,6 +68,9 @@ npm run setup -- verify
 | 近期搜索 | `x_search_recent_posts` | 搜索近期包含「radio astronomy」的帖子，附原帖链接。 |
 | 我的书签 | `x_get_bookmarks` | 帮我总结最近的三条书签，保留链接。 |
 | 我的关注 | `x_get_following` | 列出我所关注账号的第一页。 |
+| 首页时间线 | `x_get_home_timeline` | 列出我的「正在关注」时间线最新五条帖子，附上原帖链接。 |
+
+首页工具按时间从新到旧读取已关注账号的帖子。X 的「为你推荐」（For You）不在这个接口的范围内。每次调用读取一页，可以接着问「继续读下一页」。X 最多提供最近 7 天内的 3,200 条帖子。X 按返回的资源计费，连续翻页时可以指定总条数，例如「最多读 20 条」。[X 时间线范围与分页](https://docs.x.com/x-api/posts/timelines/integrate) · [X API 定价](https://docs.x.com/x-api/getting-started/pricing)
 
 X 按相应接口返回的资源计费。支持分页的接口可以继续读取下一页，查询大量关注账号或帖子前，先读一小页即可。Cloudflare 托管读取服务，请求返回的数据会进入当前 ChatGPT 对话。此项目提供只读工具。需要停用时，在 ChatGPT 移除该连接。要撤销 X 端授权，请在 X 的 **Security and account access → Apps and sessions → Connected apps** 中撤销该应用。
 
@@ -80,3 +83,4 @@ X 按相应接口返回的资源计费。支持分页的接口可以继续读取
 | 授权时提示不是允许的账号 | 登录部署时指定的 X 账号，再次授权。 |
 | X 提示余额不足或限流 | 余额不足时查看 X Developer Console 的 Billing。触发限流时等到提示的重置时间再试。 |
 | 本地检查通过，ChatGPT 读取失败 | 在 ChatGPT 完成插件安装和 X 授权，新开对话并实际读取当前账号。 |
+| 已连接，却找不到首页时间线工具 | 部署新版 Worker 后，在 ChatGPT 打开 **Plugins → X Reader → Manage app → Refresh tools**，再新开对话，选中 **@X Reader**，试读「正在关注」的最新五条帖子。现有 X 授权已包含所需的读取权限。[OpenAI 工具刷新指南](https://developers.openai.com/plugins/deploy/connect-chatgpt#refresh-metadata) |

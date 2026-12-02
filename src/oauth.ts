@@ -61,8 +61,8 @@ export const authHandler = {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Connect X Reader to ChatGPT</title></head><body>
 <h1>Allow ChatGPT to read your X account?</h1>
-<p>ChatGPT can read your profile, posts, bookmarks and following list, and search for public posts. Requests use your X API credits. This connection can refresh its read access until revoked.</p>
-<p lang="zh-CN">允许 ChatGPT 读取你的 X 个人资料、帖子、书签和关注列表，并搜索公开帖子。请求使用你的 X API 额度。授权会自动续期，直到你撤销它。</p>
+<p>ChatGPT can read your profile, posts, Following timeline, bookmarks and following list, and search for public posts. Requests use your X API credits. This connection can refresh its read access until revoked.</p>
+<p lang="zh-CN">允许 ChatGPT 读取你的 X 个人资料、帖子、「正在关注」时间线、书签和关注列表，并搜索公开帖子。请求使用你的 X API 额度。授权会自动续期，直到你撤销它。</p>
 <p>Return to <code>${escapeHtml(auth.redirectUri)}</code>.</p>
 <form action="/authorize" method="post"><input type="hidden" name="handle" value="${escapeHtml(consent.handle)}">
 <button name="decision" value="approve">Continue with X / 使用 X 继续</button>
