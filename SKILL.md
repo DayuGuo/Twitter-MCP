@@ -19,11 +19,12 @@ Install git tag **`v1.1.0`**. Do not clone or curl `main`.
 
 ```sh
 git clone --branch v1.1.0 --depth 1 https://github.com/DayuGuo/Twitter-MCP.git
+cd Twitter-MCP
 ```
 
 If that tag is missing, stop. Tell the owner to publish git tag `v1.1.0` on the commit they want people to install. Do not fall back to `main` or another branch.
 
-If you are already inside a `Twitter-MCP` checkout, do not clone a second copy. Use it when it is tag `v1.1.0`, or when the owner explicitly wants this working tree deployed. Say which one you are using.
+If `Twitter-MCP` already exists, do not reuse it unless `git describe --tags --exact-match` inside it prints `v1.1.0`, or the owner explicitly wants that working tree deployed. Say which one you are using. Do not clone a second copy into the same directory.
 
 ## Where the owner already is
 
@@ -44,8 +45,9 @@ Ask which client they want before the last step: ChatGPT, Claude (web or desktop
 
 ## Deploy
 
+Run these from the checkout you just entered. Do not `cd Twitter-MCP` again if you are already there.
+
 ```sh
-cd Twitter-MCP
 npm ci
 npm run setup -- status
 npx wrangler whoami
@@ -99,11 +101,11 @@ npx wrangler secret put X_CLIENT_SECRET --config .setup/wrangler.json
 When they need it, they generate it themselves and do not show it to you:
 
 ```sh
-openssl rand -base64 32
+openssl rand -base64 32 | tr -d '\n'
 npx wrangler secret put MCP_BEARER_TOKEN --config .setup/wrangler.json
 ```
 
-Use the `openssl` output as-is. It must be at least 32 characters. Store it in a password manager. The same value is what they later put in the client, still without sending it to this chat.
+They copy that one line into the hidden prompt and into their password manager. It must be at least 32 characters and must not be only spaces. A blank, short, or spaces-only value is rejected. The client then sees an invalid token, not their X account. The same line is what they later put in the client, still without sending it to this chat. Do not add a newline to the stored value.
 
 The Cloudflare dashboard is an alternative. Open the **Cloudflare Worker settings** URL from `connect`, go to **Variables and Secrets**, add the same secret names, and deploy the settings. They still must not paste the values into chat.
 
@@ -201,14 +203,18 @@ For the xAI API, set the remote MCP tool’s `authorization` field to the bearer
 
 Docs: [Model Context Protocol](https://learn.chatgpt.com/docs/extend/mcp) and [config reference](https://learn.chatgpt.com/docs/config-file/config-reference). Config file: `~/.codex/config.toml`.
 
-OAuth, preferred:
+The documented `codex mcp add --url` example is for a pre-registered OAuth client id. This Worker has no pre-registered client. Do not pass `--oauth-client-id`. Write the Streamable HTTP server and then log in:
+
+```toml
+[mcp_servers.x-reader]
+url = "https://THEIR_WORKER/mcp"
+```
 
 ```sh
-codex mcp add x-reader --url https://THEIR_WORKER/mcp
 codex mcp login x-reader
 ```
 
-Codex uses `http://127.0.0.1/callback`, with a callback id appended when the server does not complete issuer checks. This Worker accepts both. Do not add that loopback URL to the X app. The X app keeps the Worker callback only. If `codex mcp add` prints a callback, it is not a secret. You may read that URL. You may not read a token.
+OAuth is the default when no bearer token is set. Codex uses `http://127.0.0.1/callback`, and appends a callback id when the server does not complete issuer checks. This Worker accepts both. Do not add that loopback URL to the X app. The X app keeps the Worker callback only. If login prints a callback URL, it is not a secret. You may read that URL. You may not read a token. In a terminal without a browser, the owner runs `codex mcp login x-reader --no-browser`, opens the printed URL, and pastes the full redirect URL back. That redirect URL is not a token.
 
 Bearer alternative. You may write this config. The owner exports the variable in their own shell. You never write the token into the file:
 
@@ -270,7 +276,8 @@ X bills the owner’s developer account for returned records. A credit error is 
 | X says this account is not allowed | Sign in as the owner from deploy. The first success pins that numeric id. |
 | X reports exhausted credits or a rate limit | Credits: X console billing. Rate limit: wait until the reset time. |
 | `verify` passes but the client cannot read | Finish install and the X consent in that client, then call `x_get_me` in a new chat. |
-| Bearer calls return “not linked” | Open `/link` and approve the owner account. The bearer secret must already be set, and it must be at least 32 characters from `openssl rand -base64 32`. |
+| Bearer call says the token is invalid | The secret is missing, shorter than 32 characters, only spaces, or not the value in the client. Set `MCP_BEARER_TOKEN` again with `openssl rand -base64 32 \| tr -d '\n'`. A rejected secret does not grant access. |
+| Bearer call says the X account is not linked | The secret was accepted. Open `/link` and approve the owner account. |
 | ChatGPT is missing the home timeline tool | Deploy the update, then refresh the plugin from its details page in ChatGPT. The existing X grant already includes read scopes. |
 | A client only supports legacy SSE | This Worker will not answer it. Use a Streamable HTTP client. |
 

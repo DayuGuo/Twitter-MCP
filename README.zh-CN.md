@@ -73,7 +73,7 @@ Claude、Grok、Codex、Cursor 以及其他使用 Streamable HTTP 的客户端�
 npx wrangler secret put MCP_BEARER_TOKEN --config .setup/wrangler.json
 ```
 
-不要把密钥粘贴到对话里，也不要提交到 Git。在本机用 `openssl rand -base64 32` 生成，并放进密码管理器。
+不要把密钥粘贴到对话里，也不要提交到 Git。在本机用 `openssl rand -base64 32 | tr -d '\n'` 生成一行（至少 32 个字符，不能只是空格），放进密码管理器。空值或过短的值会被拒绝。
 
 ## 可以怎么用
 

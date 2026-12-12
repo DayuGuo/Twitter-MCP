@@ -8,6 +8,7 @@ import {
   currentUser,
   ownerSelector,
   requestXTokens,
+  secretsEqual,
   validRegistration,
   xAuthorizeUrl,
 } from '../src/auth-x';
@@ -61,6 +62,17 @@ test('DCR accepts documented MCP client callbacks and read scopes only', () => {
   assert.equal(validRegistration({ redirect_uris: ['cursor://anysphere.cursor-mcp/oauth/callback'] }), false);
   assert.equal(validRegistration({ redirect_uris: [allowed, 'https://other.example/'] }), false);
   assert.equal(validRegistration({ redirect_uris: [allowed], scope: 'x:write' }), false);
+});
+
+test('a missing, empty, short, or blank bearer secret never matches', async () => {
+  const long = 'a'.repeat(32);
+  assert.equal(await secretsEqual(long, undefined), false);
+  assert.equal(await secretsEqual('', ''), false);
+  assert.equal(await secretsEqual('short-token', 'short-token'), false);
+  assert.equal(await secretsEqual('x'.repeat(31), 'x'.repeat(31)), false);
+  assert.equal(await secretsEqual(' '.repeat(40), ' '.repeat(40)), false);
+  assert.equal(await secretsEqual(long, long), true);
+  assert.equal(await secretsEqual(`${long}x`, long), false);
 });
 
 test('X authorization uses its stable Worker callback, readonly scopes and S256 proof', async () => {

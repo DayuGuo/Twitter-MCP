@@ -73,7 +73,7 @@ Claude, Grok, Codex, Cursor, and other Streamable HTTP clients use the same MCP 
 npx wrangler secret put MCP_BEARER_TOKEN --config .setup/wrangler.json
 ```
 
-Do not paste it into chat or commit it. Generate it locally with `openssl rand -base64 32` and keep it in a password manager.
+Do not paste it into chat or commit it. Generate one line locally with `openssl rand -base64 32 | tr -d '\n'` (at least 32 characters, not only spaces) and keep it in a password manager. A blank or short value is rejected.
 
 ## What the connection can read
 

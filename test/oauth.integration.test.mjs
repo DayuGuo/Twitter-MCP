@@ -292,3 +292,60 @@ test('ChatGPT registration, consent, X login, private bookmarks and token renewa
     '/2/users/me',
   ]);
 });
+
+test('unset, empty, short, and blank bearer secrets do not unlock MCP', { timeout: 30000 }, async (t) => {
+  const bundle = await build({
+    entryPoints: ['src/index.ts'],
+    bundle: true,
+    platform: 'neutral',
+    format: 'esm',
+    mainFields: ['module', 'main'],
+    conditions: ['workerd', 'worker', 'browser'],
+    external: ['cloudflare:*', 'node:*'],
+    write: false,
+  });
+  const base = {
+    PUBLIC_ORIGIN: origin,
+    OWNER_X_HANDLE: 'reader',
+    X_CLIENT_ID: 'fixture-client',
+    X_CLIENT_SECRET: 'fixture-secret',
+    INSTALLATION_ID: 'local-test',
+  };
+  const cases = [
+    ['unset', undefined, 'bearer-fixture-token-0123456789abcdef'],
+    ['empty', '', ''],
+    ['short', 'short-token', 'short-token'],
+    ['blank', ' '.repeat(40), ' '.repeat(40)],
+  ];
+  for (const [label, secret, presented] of cases) {
+    const bindings = { ...base };
+    if (secret !== undefined) bindings.MCP_BEARER_TOKEN = secret;
+    const mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: bundle.outputFiles[0].text,
+        compatibilityDate: '2026-05-01',
+        compatibilityFlags: ['nodejs_compat'],
+        kvNamespaces: ['OAUTH_KV'],
+        durableObjects: { X_REFRESH: { className: 'XRefreshCoordinator', useSQLite: true } },
+        bindings,
+        outboundService: () => {
+          throw new Error('X was called for ' + label);
+        },
+      }),
+    );
+    t.after(() => mf.dispose());
+    const response = await mf.dispatchFetch(new URL('/mcp', origin).href, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + presented,
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    const body = await response.text();
+    assert.equal(response.status, 401, label + ' ' + body);
+    assert.doesNotMatch(body, /\/link|twitter-x-mcp/, label);
+  }
+});

@@ -75,8 +75,9 @@ export function validRegistration(metadata: Record<string, unknown>): boolean {
 }
 
 export async function secretsEqual(presented: string, secret: string | undefined): Promise<boolean> {
-  if (!secret || secret.length < 32 || secret.length > 512) return false;
-  if (presented.length < 32 || presented.length > 512) return false;
+  // Blank, whitespace-only, and short values never match, even when both sides are identical.
+  if (!secret || secret.trim().length < 32 || secret.length > 512) return false;
+  if (presented.trim().length < 32 || presented.length > 512) return false;
   const [left, right] = await Promise.all([hash(secret), hash(presented)]);
   const a = new Uint8Array(left);
   const b = new Uint8Array(right);
