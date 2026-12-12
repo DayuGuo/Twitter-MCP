@@ -1,4 +1,4 @@
-import type { Env, XTokens } from './types';
+import type { Env, OwnerSession, XTokens } from './types';
 
 export const SCOPES = ['x:read', 'offline_access'];
 export const X_SCOPES = 'tweet.read users.read bookmark.read follows.read offline.access';
@@ -11,13 +11,50 @@ export function ownerSelector(env: Pick<Env, 'OWNER_X_ID' | 'OWNER_X_HANDLE'>): 
   return handle && /^[a-z0-9_]{1,15}$/.test(handle) ? `handle:${handle}` : undefined;
 }
 
-export function chatGptCallback(value: unknown): boolean {
-  return (
-    typeof value === 'string' &&
-    /^https:\/\/chatgpt\.com\/(?:connector_platform_oauth_redirect|connector\/oauth\/[A-Za-z0-9_-]+)\/?$/.test(
-      value,
-    )
-  );
+// HTTPS callbacks published by the client vendors. Grok's connector docs do not
+// list a redirect URI; the grok.com path is the one Grok submits to DCR.
+const EXACT_HTTPS_CALLBACKS = new Set([
+  'https://chatgpt.com/connector_platform_oauth_redirect',
+  'https://claude.ai/api/mcp/auth_callback',
+  'https://www.cursor.com/agents/mcp/oauth/callback',
+  'https://grok.com/connectors-oauth-exchange-code',
+]);
+// Cursor registers this beside its HTTPS and loopback callbacks. Codes are never sent here.
+const CURSOR_PRIVATE_USE = 'cursor://anysphere.cursor-mcp/oauth/callback';
+
+function callbackUrl(value: unknown): URL | null {
+  if (typeof value !== 'string' || value.length > 512) return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.username || url.password || url.search || url.hash) return null;
+  return url;
+}
+
+/** Redirects that may receive an authorization code. */
+export function allowedClientCallback(value: unknown): boolean {
+  const url = callbackUrl(value);
+  if (!url) return false;
+  if (url.protocol === 'https:') {
+    const exact = url.origin + url.pathname.replace(/\/+$/, '');
+    return (
+      EXACT_HTTPS_CALLBACKS.has(exact) ||
+      /^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]+$/.test(exact)
+    );
+  }
+  if (url.protocol !== 'http:') return false;
+  const host = url.hostname.toLowerCase();
+  // RFC 8252: ignore the port on loopback. Only the documented callback paths.
+  if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1' && host !== '[::1]') return false;
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  return /^\/callback(?:\/[A-Za-z0-9_-]+)?$/.test(path);
+}
+
+function registrableRedirect(value: unknown): boolean {
+  return allowedClientCallback(value) || value === CURSOR_PRIVATE_USE || value === CURSOR_PRIVATE_USE + '/';
 }
 
 export function validRegistration(metadata: Record<string, unknown>): boolean {
@@ -26,7 +63,8 @@ export function validRegistration(metadata: Record<string, unknown>): boolean {
   return (
     Array.isArray(redirects) &&
     redirects.length > 0 &&
-    redirects.every(chatGptCallback) &&
+    redirects.every(registrableRedirect) &&
+    redirects.some(allowedClientCallback) &&
     (scope === undefined ||
       (typeof scope === 'string' &&
         scope
@@ -34,6 +72,17 @@ export function validRegistration(metadata: Record<string, unknown>): boolean {
           .filter(Boolean)
           .every((s) => SCOPES.includes(s))))
   );
+}
+
+export async function secretsEqual(presented: string, secret: string | undefined): Promise<boolean> {
+  if (!secret || secret.length < 32 || secret.length > 512) return false;
+  if (presented.length < 32 || presented.length > 512) return false;
+  const [left, right] = await Promise.all([hash(secret), hash(presented)]);
+  const a = new Uint8Array(left);
+  const b = new Uint8Array(right);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
 }
 
 export function base64url(bytes: Uint8Array): string {
@@ -141,6 +190,25 @@ export async function matchesOwner(env: Env, selector: string, user: XUser): Pro
   });
   if (!result.ok && result.status !== 403) throw new Error('Owner verification unavailable.');
   return result.ok;
+}
+
+function ownerObject(env: Env, selector: string) {
+  return env.X_REFRESH.get(env.X_REFRESH.idFromName(`owner:${env.PUBLIC_ORIGIN}:${selector}`));
+}
+
+export async function saveOwnerSession(env: Env, selector: string, session: OwnerSession): Promise<void> {
+  const result = await ownerObject(env, selector).fetch('https://internal/session', {
+    method: 'PUT',
+    body: JSON.stringify(session),
+  });
+  if (!result.ok) throw new Error('Could not store the X session.');
+}
+
+export async function loadOwnerSession(env: Env, selector: string): Promise<OwnerSession | undefined> {
+  const result = await ownerObject(env, selector).fetch('https://internal/session');
+  if (result.status === 404) return;
+  if (!result.ok) throw new Error('Owner session is unavailable.');
+  return result.json<OwnerSession>();
 }
 
 export async function refreshXTokens(env: Env, refreshToken: string): Promise<XTokens> {

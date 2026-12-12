@@ -4,7 +4,7 @@ import { XRefreshCoordinator } from '../src/auth-coordinator';
 import {
   CALLBACK,
   X_SCOPES,
-  chatGptCallback,
+  allowedClientCallback,
   currentUser,
   ownerSelector,
   requestXTokens,
@@ -20,22 +20,45 @@ const env = {
   X_CLIENT_SECRET: 'fixture-only',
 } as Env;
 
-test('DCR only accepts ChatGPT return URLs and downstream read scopes', () => {
+test('DCR accepts documented MCP client callbacks and read scopes only', () => {
   for (const uri of [
     'https://chatgpt.com/connector_platform_oauth_redirect',
     'https://chatgpt.com/connector/oauth/cb-123_A',
+    'https://claude.ai/api/mcp/auth_callback',
+    'https://www.cursor.com/agents/mcp/oauth/callback',
+    'https://grok.com/connectors-oauth-exchange-code/',
+    'http://127.0.0.1:54321/callback',
+    'http://127.0.0.1/callback/XuuuHAzzHOni',
+    'http://localhost:8787/callback',
+    'http://[::1]:3118/callback',
   ])
-    assert.equal(chatGptCallback(uri), true);
+    assert.equal(allowedClientCallback(uri), true, uri);
   for (const uri of [
     'https://chatgpt.com.evil.example/connector/oauth/a',
     'https://other.example/connector/oauth/a',
+    'https://claude.com/api/mcp/auth_callback',
     'https://chatgpt.com/connector/oauth/../../other',
     'https://chatgpt.com/connector/oauth/a?redirect=https://other.example',
     'http://chatgpt.com/connector/oauth/a',
+    'http://127.0.0.1.evil/callback',
+    'http://127.0.0.1/steal',
+    'http://127.0.0.1/callback/../../other',
+    'http://127.0.0.1/callback?next=https://evil.example',
+    'https://user:pass@claude.ai/api/mcp/auth_callback',
+    'cursor://anysphere.cursor-mcp/oauth/callback',
   ])
-    assert.equal(chatGptCallback(uri), false);
+    assert.equal(allowedClientCallback(uri), false, uri);
   const allowed = 'https://chatgpt.com/connector/oauth/a';
   assert.ok(validRegistration({ redirect_uris: [allowed], scope: 'x:read offline_access' }));
+  assert.ok(
+    validRegistration({
+      redirect_uris: [
+        'https://www.cursor.com/agents/mcp/oauth/callback',
+        'cursor://anysphere.cursor-mcp/oauth/callback',
+      ],
+    }),
+  );
+  assert.equal(validRegistration({ redirect_uris: ['cursor://anysphere.cursor-mcp/oauth/callback'] }), false);
   assert.equal(validRegistration({ redirect_uris: [allowed, 'https://other.example/'] }), false);
   assert.equal(validRegistration({ redirect_uris: [allowed], scope: 'x:write' }), false);
 });
@@ -111,6 +134,28 @@ test('handle based setup pins the immutable owner ID and rejects a recycled hand
   assert.equal((await claim('123', true)).status, 204);
   assert.equal((await claim('456', true)).status, 403);
   assert.equal((await claim('123', false)).status, 204);
+});
+
+test('owner session is stored as ciphertext and round-trips for the same secret', async () => {
+  const { coordinator, map } = fakeCoordinator();
+  const session = {
+    userId: '123',
+    accessToken: 'super-secret-access',
+    refreshToken: 'super-secret-refresh',
+    expiresAt: Date.now() + 7200_000,
+  };
+  const denied = await coordinator.fetch(
+    new Request('https://internal/session', { method: 'PUT', body: JSON.stringify({ ...session, userId: 'nope' }) }),
+  );
+  assert.equal(denied.status, 400);
+  const saved = await coordinator.fetch(
+    new Request('https://internal/session', { method: 'PUT', body: JSON.stringify(session) }),
+  );
+  assert.equal(saved.status, 204);
+  const stored = map.get('session') as { accessToken?: string; ciphertext: ArrayBuffer };
+  assert.equal(stored.accessToken, undefined);
+  assert.equal(new TextDecoder().decode(stored.ciphertext).includes('super-secret-access'), false);
+  assert.deepEqual(await (await coordinator.fetch(new Request('https://internal/session'))).json(), session);
 });
 
 test('concurrent and retried refreshes share a single upstream rotation and persist only ciphertext', async (t) => {

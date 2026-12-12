@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-function installer(t, existingTag = null) {
+function installer(t, existingTag = null, missingCode = '10007') {
   const dir = mkdtempSync(join(tmpdir(), 'twitter-mcp-install-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'scripts'));
@@ -33,7 +33,7 @@ function installer(t, existingTag = null) {
     const [command, ...args] = process.argv.slice(2);
     if (command === 'whoami') console.log(JSON.stringify({ accounts: [{id: 'example-account'}] }));
     else if (command === 'versions') {
-      if (!fs.existsSync('remote-tag')) { console.error('[code: 10007]'); process.exit(1); }
+      if (!fs.existsSync('remote-tag')) { console.error('[code: ${missingCode}]'); process.exit(1); }
       console.log(JSON.stringify([{ annotations: { 'workers/tag': fs.readFileSync('remote-tag', 'utf8') } }]));
     } else if (command === 'deploy') {
       const cfg = JSON.parse(fs.readFileSync(args[args.indexOf('--config') + 1]));
@@ -61,6 +61,13 @@ test('first installation assigns the real X callback and resumes with the same o
   assert.equal(calls[1].OWNER_X_HANDLE, 'reader');
   assert.equal(calls[1].PUBLIC_ORIGIN, 'https://test-reader.fixture.workers.dev');
   assert.equal(invoke('deploy', '--owner', '@another').status, 1);
+});
+
+test('a missing worker reported as 10090 can still be created', (t) => {
+  const { invoke } = installer(t, null, '10090');
+  const first = invoke('deploy', '--name', 'test-reader', '--owner', '@reader');
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /https:\/\/test-reader\.fixture\.workers\.dev\/mcp/);
 });
 
 test('an existing unmanaged Worker is left untouched', (t) => {

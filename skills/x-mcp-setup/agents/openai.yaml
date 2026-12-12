@@ -1,4 +1,4 @@
 interface:
   display_name: "X MCP Setup"
-  short_description: "Connect a personal X account to ChatGPT web"
-  default_prompt: "Use $x-mcp-setup to install or reconnect my X reader in ChatGPT web."
+  short_description: "Deploy a personal X reader and connect an MCP client"
+  default_prompt: "Use $x-mcp-setup to install the X reader and connect it to my MCP client."

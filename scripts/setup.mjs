@@ -56,7 +56,9 @@ function currentVersions(name, accountId) {
   process.env.CLOUDFLARE_ACCOUNT_ID = accountId;
   try {
     const result = wrangler('versions', 'list', '--name', name, '--json', context, join(root, 'wrangler.jsonc'));
-    if (!result.ok && /\b10007\b/.test(result.error)) return null;
+    // Wrangler treats both API codes as "this Worker does not exist".
+    const reported = result.error + result.output;
+    if (!result.ok && /\b(?:10007|10090)\b/.test(reported)) return null;
     return jsonResult(result, 'Unable to check the existing Worker. No deployment was attempted.');
   } finally {
     if (previous === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -138,7 +140,7 @@ function connectionInfo(state) {
   console.log('X Web App callback: ' + state.origin + '/oauth/x/callback');
   console.log('Cloudflare Worker settings: https://dash.cloudflare.com/' + state.account + '/workers/services/view/' + state.name + '/production/settings');
   console.log('Add X_CLIENT_ID and X_CLIENT_SECRET as Secret bindings. Enter their values privately in Cloudflare.');
-  console.log('ChatGPT: https://chatgpt.com/plugins → Add custom MCP server → OAuth → Dynamic Client Registration');
+  console.log('For a client that uses a bearer token, also set MCP_BEARER_TOKEN the same way, then open ' + state.origin + '/link');
   console.log('MCP URL: ' + state.origin + '/mcp');
 }
 
@@ -161,7 +163,7 @@ export async function verify(state) {
       auth.authorization_endpoint !== origin + '/authorize' || auth.token_endpoint !== origin + '/oauth/token' ||
       !auth.code_challenge_methods_supported?.includes('S256')) throw Error('OAuth discovery, registration or PKCE is missing.');
   console.log('Verified deployment identity, OAuth metadata, DCR endpoint, PKCE and unauthorized MCP challenge.');
-  console.log(health.configured ? 'Both X secret bindings are present. Test consent and x_get_me inside ChatGPT.' :
+  console.log(health.configured ? 'Both X secret bindings are present. Approve the owner account from your MCP client, then call x_get_me.' :
     'X credential bindings still need to be set in Cloudflare. Verified public endpoints only.');
   return health;
 }
