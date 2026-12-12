@@ -162,4 +162,11 @@ test("refuses off-origin requests and unsupported streaming GET", async (t) => {
   const forbidden = new Request(rpc("tools/list"), {headers: {Origin: "https://unrelated.example"}});
   assert.equal((await handleXMcp(forbidden, auth)).status, 403);
   assert.equal((await handleXMcp(new Request(endpoint), auth)).status, 405);
+  const browser = new Request(endpoint, {
+    method: "OPTIONS",
+    headers: { Origin: "https://claude.ai", "Access-Control-Request-Method": "POST" },
+  });
+  const preflight = await handleXMcp(browser, auth);
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), "https://claude.ai");
 });

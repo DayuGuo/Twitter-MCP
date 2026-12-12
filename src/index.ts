@@ -1,6 +1,6 @@
 import OAuthProvider from '@cloudflare/workers-oauth-provider';
 import { ownerSelector, SCOPES, validRegistration } from './auth-x';
-import { authHandler, exchangeGrant } from './oauth';
+import { authHandler, exchangeGrant, resolveOwnerBearer } from './oauth';
 import { handleXMcp } from './x-mcp';
 import type { AccessProps, Env } from './types';
 
@@ -13,13 +13,11 @@ const authenticatedMcp = {
       return new Response('X OAuth credentials are missing.', { status: 503 });
     const identity = ctx as ExecutionContext & { auth?: { scope: string[] }; props?: AccessProps };
     const props = identity.props;
-    if (
-      !identity.auth?.scope.includes('x:read') ||
-      !props?.accessToken ||
-      !props.userId ||
-      props.ownerSelector !== ownerSelector(env)
-    )
+    if (!props?.accessToken || !props.userId || props.ownerSelector !== ownerSelector(env))
       return new Response('Forbidden.', { status: 403 });
+    // The provider leaves scope empty for a validated external bearer credential.
+    const scopeOk = props.authMethod === 'owner-bearer' || Boolean(identity.auth?.scope.includes('x:read'));
+    if (!scopeOk) return new Response('Forbidden.', { status: 403 });
     return handleXMcp(request, props.accessToken, props.userId);
   },
 };
@@ -35,9 +33,10 @@ export function providerFor(origin: string): OAuthProvider<Env> {
     resourceMetadata: { resource: origin + '/mcp', authorization_servers: [origin] },
     requiredScopes: ['x:read'],
     scopesSupported: SCOPES,
+    resolveExternalToken: resolveOwnerBearer,
     clientRegistrationCallback: ({ clientMetadata }) => {
       if (!validRegistration(clientMetadata))
-        return { description: 'Only supported ChatGPT callbacks and read scopes are allowed.' };
+        return { description: 'Only supported MCP client callbacks and read scopes are allowed.' };
     },
     accessTokenTTL: 3600,
     refreshTokenTTL: 90 * 86400,
